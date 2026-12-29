@@ -11,3 +11,7 @@ build/
 node_modules/
 .wrangler/
 .dev.vars
+
+.ci-tools/
+.pytest_cache/
+.ruff_cache/

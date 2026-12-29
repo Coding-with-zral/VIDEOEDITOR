@@ -9,6 +9,7 @@ services:
       - ./uploads:/app/uploads
       - ./outputs:/app/outputs
     environment:
+      - VIDEO_EDITOR_TOKEN=${VIDEO_EDITOR_TOKEN:-}
       - WHISPER_MODEL_SIZE=base
       - FFMPEG_PATH=ffmpeg
       - FFPROBE_PATH=ffprobe

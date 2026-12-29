@@ -1,5 +1,4 @@
 import subprocess
-import json
 import os
 from pathlib import Path
 from app.core.config import settings
@@ -12,10 +11,26 @@ def detect_highlights(video_path: str) -> dict:
 
     subprocess.run(
         [
-            settings.FFMPEG_PATH, "-i", str(video_path),
-            "-vn", "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1", "-y", audio_path,
+            settings.FFMPEG_PATH,
+            "-protocol_whitelist",
+            "file,pipe",
+            "-format_whitelist",
+            "mov,mp4,m4a,3gp,3g2,mj2,avi,matroska,webm,flv,asf",
+            "-i",
+            str(video_path),
+            "-vn",
+            "-acodec",
+            "pcm_s16le",
+            "-ar",
+            "16000",
+            "-ac",
+            "1",
+            "-y",
+            audio_path,
         ],
-        capture_output=True, check=True,
+        capture_output=True,
+        check=True,
+        timeout=120,
     )
 
     audio_data = _load_audio_data(audio_path)
@@ -27,9 +42,7 @@ def detect_highlights(video_path: str) -> dict:
 
     motion_scores = _compute_motion_scores(video_path, sample_rate=2)
 
-    highlights = _score_and_select_highlights(
-        volume_segments, motion_scores, duration
-    )
+    highlights = _score_and_select_highlights(volume_segments, motion_scores, duration)
 
     os.remove(audio_path)
     return {
@@ -80,17 +93,31 @@ def _compute_motion_scores(video_path: str, sample_rate: float = 2.0) -> list[di
     prev_data = None
     t = 0.0
 
-    tmp_dir = Path(settings.UPLOAD_DIR) / "_motion_tmp"
+    tmp_dir = Path(settings.UPLOAD_DIR) / f"_motion_tmp_{Path(video_path).stem}"
     tmp_dir.mkdir(exist_ok=True)
 
     while t < duration:
-        frame_path = str(tmp_dir / f"frame_{int(t*1000)}.jpg")
+        frame_path = str(tmp_dir / f"frame_{int(t * 1000)}.jpg")
         subprocess.run(
             [
-                settings.FFMPEG_PATH, "-ss", str(t), "-i", str(video_path),
-                "-vframes", "1", "-q:v", "5", "-y", frame_path,
+                settings.FFMPEG_PATH,
+                "-ss",
+                str(t),
+                "-protocol_whitelist",
+                "file,pipe",
+                "-format_whitelist",
+                "mov,mp4,m4a,3gp,3g2,mj2,avi,matroska,webm,flv,asf",
+                "-i",
+                str(video_path),
+                "-vframes",
+                "1",
+                "-q:v",
+                "5",
+                "-y",
+                frame_path,
             ],
             capture_output=True,
+            timeout=120,
         )
 
         if os.path.exists(frame_path):
@@ -100,7 +127,9 @@ def _compute_motion_scores(video_path: str, sample_rate: float = 2.0) -> list[di
             if prev_data is not None:
                 min_len = min(len(prev_data), len(curr_data))
                 if min_len > 0:
-                    total_diff = sum(abs(a - b) for a, b in zip(prev_data[:min_len], curr_data[:min_len]))
+                    total_diff = sum(
+                        abs(a - b) for a, b in zip(prev_data[:min_len], curr_data[:min_len])
+                    )
                     motion = total_diff / (min_len * 255.0)
                 else:
                     motion = 0.0
@@ -113,6 +142,7 @@ def _compute_motion_scores(video_path: str, sample_rate: float = 2.0) -> list[di
         t += 1.0 / sample_rate
 
     import shutil
+
     shutil.rmtree(tmp_dir, ignore_errors=True)
 
     return scores
@@ -169,12 +199,14 @@ def _score_and_select_highlights(
 
     results = []
     for region in highlighted_regions[:10]:
-        results.append({
-            "start": round(region["start"], 2),
-            "end": round(region["end"], 2),
-            "score": round(region["score"], 3),
-            "label": _score_label(region["score"]),
-        })
+        results.append(
+            {
+                "start": round(region["start"], 2),
+                "end": round(region["end"], 2),
+                "score": round(region["score"], 3),
+                "label": _score_label(region["score"]),
+            }
+        )
 
     return results
 

@@ -1,0 +1,7 @@
+fastapi==0.141.1
+python-multipart==0.0.32
+pydantic==2.13.4
+numpy==1.26.4
+httpx>=0.28,<1
+pytest>=8,<9
+ruff>=0.9,<1

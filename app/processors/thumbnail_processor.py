@@ -1,5 +1,4 @@
 import subprocess
-import os
 from pathlib import Path
 from app.core.config import settings
 from app.utils.ffmpeg_helpers import get_video_duration
@@ -21,17 +20,32 @@ def generate_thumbnails(video_path: str, count: int = None) -> dict:
         subprocess.run(
             [
                 settings.FFMPEG_PATH,
-                "-ss", str(ts),
-                "-i", str(video_path),
-                "-vframes", "1",
-                "-vf", f"scale={settings.THUMBNAIL_WIDTH}:{settings.THUMBNAIL_HEIGHT}:force_original_aspect_ratio=decrease,pad={settings.THUMBNAIL_WIDTH}:{settings.THUMBNAIL_HEIGHT}:(ow-iw)/2:(oh-ih)/2",
-                "-q:v", "2",
+                "-ss",
+                str(ts),
+                "-protocol_whitelist",
+                "file,pipe",
+                "-format_whitelist",
+                "mov,mp4,m4a,3gp,3g2,mj2,avi,matroska,webm,flv,asf",
+                "-i",
+                str(video_path),
+                "-vframes",
+                "1",
+                "-vf",
+                (
+                    f"scale={settings.THUMBNAIL_WIDTH}:{settings.THUMBNAIL_HEIGHT}"
+                    ":force_original_aspect_ratio=decrease,"
+                    f"pad={settings.THUMBNAIL_WIDTH}:{settings.THUMBNAIL_HEIGHT}:(ow-iw)/2:(oh-ih)/2"
+                ),
+                "-q:v",
+                "2",
                 "-y",
                 thumb_path,
             ],
-            capture_output=True, check=True,
+            capture_output=True,
+            check=True,
+            timeout=120,
         )
-        thumbnails.append(f"thumb_{i:03d}.jpg")
+        thumbnails.append(Path(thumb_path).relative_to(settings.OUTPUT_DIR).as_posix())
 
     return {
         "thumbnails": thumbnails,

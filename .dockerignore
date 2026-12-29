@@ -16,3 +16,11 @@ bun.lockb
 tsconfig.json
 .github/
 .ruff.toml
+
+.ci-tools/
+.pytest_cache/
+.ruff_cache/
+.dev.vars
+.env.*
+!.env.example
+tests/

@@ -16,24 +16,32 @@ def enhance_voice(video_path: str) -> dict:
 
     cmd = [
         settings.FFMPEG_PATH,
-        "-i", str(video_path),
+        "-protocol_whitelist",
+        "file,pipe",
+        "-format_whitelist",
+        "mov,mp4,m4a,3gp,3g2,mj2,avi,matroska,webm,flv,asf",
+        "-i",
+        str(video_path),
         "-af",
-        ",".join([
-            "highpass=f=80",
-            "lowpass=f=8000",
-            f"afftdn=nf={int(noise_level * 100)}:nr={afn_strength}:nt=w",
-            "loudnorm=I=-16:TP=-1.5:LRA=11",
-            "acompressor=threshold=-20dB:ratio=4:attack=5:release=50",
-            "deesser=s=medium",
-            "equalizer=f=3000:t=q:w=1:g=2",
-            "equalizer=f=200:t=q:w=1:g=-2",
-        ]),
-        "-c:v", "copy",
+        ",".join(
+            [
+                "highpass=f=80",
+                "lowpass=f=8000",
+                f"afftdn=nf={int(noise_level * 100)}:nr={afn_strength}:nt=w",
+                "loudnorm=I=-16:TP=-1.5:LRA=11",
+                "acompressor=threshold=-20dB:ratio=4:attack=5:release=50",
+                "deesser=s=medium",
+                "equalizer=f=3000:t=q:w=1:g=2",
+                "equalizer=f=200:t=q:w=1:g=-2",
+            ]
+        ),
+        "-c:v",
+        "copy",
         "-y",
         output_path,
     ]
 
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
 
     elapsed = time.time() - start_time
 
@@ -41,7 +49,7 @@ def enhance_voice(video_path: str) -> dict:
         raise RuntimeError(f"Voice enhancement failed: {result.stderr}")
 
     return {
-        "output_file": Path(output_path).name,
+        "output_file": Path(output_path).relative_to(settings.OUTPUT_DIR).as_posix(),
         "processing_time": round(elapsed, 2),
     }
 
