@@ -20,8 +20,7 @@ async def detect_video_highlights(
     filename = Path(saved_path).name
 
     try:
-        settings.HIGHLIGHT_THRESHOLD = threshold
-        result = detect_highlights(saved_path)
+        result = detect_highlights(saved_path, threshold=threshold)
         return HighlightResponse(
             filename=filename,
             highlights=[Highlight(**h) for h in result["highlights"]],

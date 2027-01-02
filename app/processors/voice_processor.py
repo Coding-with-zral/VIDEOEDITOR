@@ -27,10 +27,10 @@ def enhance_voice(video_path: str) -> dict:
             [
                 "highpass=f=80",
                 "lowpass=f=8000",
-                f"afftdn=nf={int(noise_level * 100)}:nr={afn_strength}:nt=w",
+                f"afftdn=nf={-max(20, min(80, int(noise_level * 100)))}:nr={afn_strength}:nt=w",
                 "loudnorm=I=-16:TP=-1.5:LRA=11",
                 "acompressor=threshold=-20dB:ratio=4:attack=5:release=50",
-                "deesser=s=medium",
+                "deesser=i=0.5:m=0.5:s=o",
                 "equalizer=f=3000:t=q:w=1:g=2",
                 "equalizer=f=200:t=q:w=1:g=-2",
             ]

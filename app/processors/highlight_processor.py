@@ -5,7 +5,8 @@ from app.core.config import settings
 from app.utils.ffmpeg_helpers import get_video_duration
 
 
-def detect_highlights(video_path: str) -> dict:
+def detect_highlights(video_path: str, threshold: float | None = None) -> dict:
+    threshold = settings.HIGHLIGHT_THRESHOLD if threshold is None else threshold
     duration = get_video_duration(video_path)
     audio_path = str(Path(video_path).with_suffix(".wav"))
 
@@ -42,7 +43,7 @@ def detect_highlights(video_path: str) -> dict:
 
     motion_scores = _compute_motion_scores(video_path, sample_rate=2)
 
-    highlights = _score_and_select_highlights(volume_segments, motion_scores, duration)
+    highlights = _score_and_select_highlights(volume_segments, motion_scores, duration, threshold)
 
     os.remove(audio_path)
     return {
@@ -152,6 +153,7 @@ def _score_and_select_highlights(
     volume_segments: list[dict],
     motion_scores: list[dict],
     total_duration: float,
+    threshold: float,
 ) -> list[dict]:
     combined = {}
     for vs in volume_segments:
@@ -177,7 +179,7 @@ def _score_and_select_highlights(
 
     for t in sorted_times:
         score = combined[t]["score"]
-        if score >= settings.HIGHLIGHT_THRESHOLD:
+        if score >= threshold:
             if current_region is None:
                 current_region = {"start": t, "end": t, "max_score": score}
             else:
@@ -185,15 +187,15 @@ def _score_and_select_highlights(
                     current_region["end"] = t
                     current_region["max_score"] = max(current_region["max_score"], score)
                 else:
-                    _finalize_region(current_region, highlighted_regions)
+                    _finalize_region(current_region, highlighted_regions, total_duration)
                     current_region = {"start": t, "end": t, "max_score": score}
         else:
             if current_region is not None:
-                _finalize_region(current_region, highlighted_regions)
+                _finalize_region(current_region, highlighted_regions, total_duration)
                 current_region = None
 
     if current_region is not None:
-        _finalize_region(current_region, highlighted_regions)
+        _finalize_region(current_region, highlighted_regions, total_duration)
 
     highlighted_regions.sort(key=lambda r: r["score"], reverse=True)
 
@@ -211,14 +213,16 @@ def _score_and_select_highlights(
     return results
 
 
-def _finalize_region(region: dict, regions: list):
+def _finalize_region(region: dict, regions: list, total_duration: float):
     region["end"] += 0.5
     dur = region["end"] - region["start"]
     if dur < settings.HIGHLIGHT_MIN_DURATION:
         region["end"] = region["start"] + settings.HIGHLIGHT_MIN_DURATION
     if dur > settings.HIGHLIGHT_MAX_DURATION:
         region["end"] = region["start"] + settings.HIGHLIGHT_MAX_DURATION
-    regions.append(region)
+    end = min(region["end"], total_duration)
+    if end > region["start"]:
+        regions.append({"start": region["start"], "end": end, "score": region["max_score"]})
 
 
 def _score_label(score: float) -> str:

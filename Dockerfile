@@ -23,7 +23,7 @@ FROM deps AS runtime
 
 COPY . .
 
-RUN mkdir -p /app/uploads /app/outputs
+RUN mkdir -p /app/app/uploads /app/app/outputs
 
 EXPOSE 8000
 

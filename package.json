@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "echo 'No host build needed - container image built by wrangler deploy'",
+    "build": "npm run verify:preview",
+    "verify:preview": "tsc --noEmit && node --experimental-vm-modules --test tests/gateway.test.mjs",
     "deploy": "npm run build-image && npm run push-image && wrangler deploy",
     "build-image": "wrangler containers build . -t video-editor:latest",
     "push-image": "wrangler containers push video-editor:latest",
