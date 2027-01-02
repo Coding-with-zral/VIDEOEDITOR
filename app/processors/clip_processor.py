@@ -40,27 +40,42 @@ def create_short_clips(
 
         cmd = [
             settings.FFMPEG_PATH,
-            "-ss", str(clip_start),
-            "-i", str(video_path),
-            "-t", str(clip_duration),
-            "-c:v", "libx264",
-            "-preset", "fast",
-            "-crf", "23",
-            "-c:a", "aac",
-            "-b:a", "128k",
-            "-movflags", "+faststart",
+            "-ss",
+            str(clip_start),
+            "-protocol_whitelist",
+            "file,pipe",
+            "-format_whitelist",
+            "mov,mp4,m4a,3gp,3g2,mj2,avi,matroska,webm,flv,asf",
+            "-i",
+            str(video_path),
+            "-t",
+            str(clip_duration),
+            "-c:v",
+            "libx264",
+            "-preset",
+            "fast",
+            "-crf",
+            "23",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
             "-y",
             clip_path,
         ]
 
-        result = subprocess.run(cmd, capture_output=True)
+        result = subprocess.run(cmd, capture_output=True, timeout=120)
         if result.returncode == 0:
-            clips.append({
-                "start": round(clip_start, 2),
-                "end": round(clip_start + clip_duration, 2),
-                "score": seg.get("score", 0.0),
-                "output_file": f"clip_{i:03d}.mp4",
-            })
+            clips.append(
+                {
+                    "start": round(clip_start, 2),
+                    "end": round(clip_start + clip_duration, 2),
+                    "score": seg.get("score", 0.0),
+                    "output_file": Path(clip_path).relative_to(settings.OUTPUT_DIR).as_posix(),
+                }
+            )
 
     return {
         "clips": clips,

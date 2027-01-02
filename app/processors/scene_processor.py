@@ -1,26 +1,37 @@
 import subprocess
 import os
-import json
 from pathlib import Path
 from app.core.config import settings
-from app.utils.ffmpeg_helpers import get_video_duration
 
 
 def detect_scene_transitions(video_path: str) -> dict:
-    duration = get_video_duration(video_path)
     transitions = []
 
-    tmp_dir = Path(settings.UPLOAD_DIR) / "_scene_tmp"
+    tmp_dir = Path(settings.UPLOAD_DIR) / f"_scene_tmp_{Path(video_path).stem}"
+    out_dir = settings.OUTPUT_DIR / "scenes" / Path(video_path).stem
+    out_dir.mkdir(parents=True, exist_ok=True)
     tmp_dir.mkdir(exist_ok=True)
 
     fps = 2.0
     subprocess.run(
         [
-            settings.FFMPEG_PATH, "-i", str(video_path),
-            "-vf", f"fps={fps}", "-q:v", "3", "-y",
+            settings.FFMPEG_PATH,
+            "-protocol_whitelist",
+            "file,pipe",
+            "-format_whitelist",
+            "mov,mp4,m4a,3gp,3g2,mj2,avi,matroska,webm,flv,asf",
+            "-i",
+            str(video_path),
+            "-vf",
+            f"fps={fps}",
+            "-q:v",
+            "3",
+            "-y",
             str(tmp_dir / "frame_%06d.jpg"),
         ],
-        capture_output=True, check=True,
+        capture_output=True,
+        check=True,
+        timeout=120,
     )
 
     frames = sorted(tmp_dir.glob("frame_*.jpg"))
@@ -43,32 +54,66 @@ def detect_scene_transitions(video_path: str) -> dict:
                 prev_frame_name = f"before_{timestamp:.1f}.jpg"
                 curr_frame_name = f"after_{timestamp:.1f}.jpg"
 
-                prev_out = str(tmp_dir / prev_frame_name)
-                curr_out = str(tmp_dir / curr_frame_name)
+                prev_out = str(out_dir / prev_frame_name)
+                curr_out = str(out_dir / curr_frame_name)
 
                 if not os.path.exists(prev_out) and i > 0:
                     prev_t = (i - 1) / fps
                     subprocess.run(
                         [
-                            settings.FFMPEG_PATH, "-ss", str(prev_t), "-i", str(video_path),
-                            "-vframes", "1", "-q:v", "2", "-y", prev_out,
+                            settings.FFMPEG_PATH,
+                            "-ss",
+                            str(prev_t),
+                            "-protocol_whitelist",
+                            "file,pipe",
+                            "-format_whitelist",
+                            "mov,mp4,m4a,3gp,3g2,mj2,avi,matroska,webm,flv,asf",
+                            "-i",
+                            str(video_path),
+                            "-vframes",
+                            "1",
+                            "-q:v",
+                            "2",
+                            "-y",
+                            prev_out,
                         ],
                         capture_output=True,
+                        timeout=120,
                     )
                 subprocess.run(
                     [
-                        settings.FFMPEG_PATH, "-ss", str(timestamp), "-i", str(video_path),
-                        "-vframes", "1", "-q:v", "2", "-y", curr_out,
+                        settings.FFMPEG_PATH,
+                        "-ss",
+                        str(timestamp),
+                        "-protocol_whitelist",
+                        "file,pipe",
+                        "-format_whitelist",
+                        "mov,mp4,m4a,3gp,3g2,mj2,avi,matroska,webm,flv,asf",
+                        "-i",
+                        str(video_path),
+                        "-vframes",
+                        "1",
+                        "-q:v",
+                        "2",
+                        "-y",
+                        curr_out,
                     ],
                     capture_output=True,
+                    timeout=120,
                 )
 
-                transitions.append({
-                    "timestamp": round(timestamp, 2),
-                    "frame_before": prev_frame_name,
-                    "frame_after": curr_frame_name,
-                    "intensity": round(min(diff_score / 100.0, 1.0), 3),
-                })
+                transitions.append(
+                    {
+                        "timestamp": round(timestamp, 2),
+                        "frame_before": (out_dir / prev_frame_name)
+                        .relative_to(settings.OUTPUT_DIR)
+                        .as_posix(),
+                        "frame_after": (out_dir / curr_frame_name)
+                        .relative_to(settings.OUTPUT_DIR)
+                        .as_posix(),
+                        "intensity": round(min(diff_score / 100.0, 1.0), 3),
+                    }
+                )
 
         prev_data = curr_data
 
@@ -109,4 +154,5 @@ def _filter_transitions(transitions: list[dict]) -> list[dict]:
 
 def _cleanup(tmp_dir: Path):
     import shutil
+
     shutil.rmtree(tmp_dir, ignore_errors=True)

@@ -11,9 +11,17 @@ class Settings:
     UPLOAD_DIR: Path = BASE_DIR / "uploads"
     OUTPUT_DIR: Path = BASE_DIR / "outputs"
 
-    MAX_UPLOAD_SIZE_MB: int = 500
+    MAX_UPLOAD_SIZE_MB: int = 50
+    MAX_VIDEO_DURATION_SECONDS: int = 90
     ALLOWED_VIDEO_EXTENSIONS: list[str] = [
-        ".mp4", ".avi", ".mov", ".mkv", ".webm", ".flv", ".wmv", ".m4v"
+        ".mp4",
+        ".avi",
+        ".mov",
+        ".mkv",
+        ".webm",
+        ".flv",
+        ".wmv",
+        ".m4v",
     ]
 
     WHISPER_MODEL_SIZE: str = os.getenv("WHISPER_MODEL_SIZE", "base")
@@ -37,7 +45,11 @@ class Settings:
     VOICE_ENHANCE_NOISE_LEVEL: float = 0.21
     VOICE_ENHANCE_STRENGTH: int = 10
 
-    CORS_ORIGINS: list[str] = ["*"]
+    CORS_ORIGINS: list[str] = [
+        origin.strip()
+        for origin in os.getenv("VIDEO_EDITOR_CORS_ORIGINS", "").split(",")
+        if origin.strip()
+    ]
 
     def __init__(self):
         self.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)

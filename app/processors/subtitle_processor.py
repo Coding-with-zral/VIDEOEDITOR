@@ -1,5 +1,3 @@
-import subprocess
-import json
 from pathlib import Path
 from app.core.config import settings
 from app.utils.ffmpeg_helpers import extract_audio, get_video_duration
@@ -11,6 +9,8 @@ _model = None
 def _get_model():
     global _model
     if _model is None:
+        import whisper
+
         _model = whisper.load_model(settings.WHISPER_MODEL_SIZE)
     return _model
 
@@ -51,11 +51,13 @@ def transcribe_video(video_path: str) -> dict:
 
     segments = []
     for seg in result["segments"]:
-        segments.append({
-            "start": round(seg["start"], 3),
-            "end": round(seg["end"], 3),
-            "text": seg["text"],
-        })
+        segments.append(
+            {
+                "start": round(seg["start"], 3),
+                "end": round(seg["end"], 3),
+                "text": seg["text"],
+            }
+        )
 
     return {
         "segments": segments,
@@ -65,8 +67,6 @@ def transcribe_video(video_path: str) -> dict:
 
 
 def check_whisper() -> bool:
-    try:
-        import whisper
-        return True
-    except ImportError:
-        return False
+    from importlib.util import find_spec
+
+    return find_spec("whisper") is not None

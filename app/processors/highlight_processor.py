@@ -1,21 +1,37 @@
 import subprocess
-import json
 import os
 from pathlib import Path
 from app.core.config import settings
 from app.utils.ffmpeg_helpers import get_video_duration
 
 
-def detect_highlights(video_path: str) -> dict:
+def detect_highlights(video_path: str, threshold: float | None = None) -> dict:
+    threshold = settings.HIGHLIGHT_THRESHOLD if threshold is None else threshold
     duration = get_video_duration(video_path)
     audio_path = str(Path(video_path).with_suffix(".wav"))
 
     subprocess.run(
         [
-            settings.FFMPEG_PATH, "-i", str(video_path),
-            "-vn", "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1", "-y", audio_path,
+            settings.FFMPEG_PATH,
+            "-protocol_whitelist",
+            "file,pipe",
+            "-format_whitelist",
+            "mov,mp4,m4a,3gp,3g2,mj2,avi,matroska,webm,flv,asf",
+            "-i",
+            str(video_path),
+            "-vn",
+            "-acodec",
+            "pcm_s16le",
+            "-ar",
+            "16000",
+            "-ac",
+            "1",
+            "-y",
+            audio_path,
         ],
-        capture_output=True, check=True,
+        capture_output=True,
+        check=True,
+        timeout=120,
     )
 
     audio_data = _load_audio_data(audio_path)
@@ -27,9 +43,7 @@ def detect_highlights(video_path: str) -> dict:
 
     motion_scores = _compute_motion_scores(video_path, sample_rate=2)
 
-    highlights = _score_and_select_highlights(
-        volume_segments, motion_scores, duration
-    )
+    highlights = _score_and_select_highlights(volume_segments, motion_scores, duration, threshold)
 
     os.remove(audio_path)
     return {
@@ -80,17 +94,31 @@ def _compute_motion_scores(video_path: str, sample_rate: float = 2.0) -> list[di
     prev_data = None
     t = 0.0
 
-    tmp_dir = Path(settings.UPLOAD_DIR) / "_motion_tmp"
+    tmp_dir = Path(settings.UPLOAD_DIR) / f"_motion_tmp_{Path(video_path).stem}"
     tmp_dir.mkdir(exist_ok=True)
 
     while t < duration:
-        frame_path = str(tmp_dir / f"frame_{int(t*1000)}.jpg")
+        frame_path = str(tmp_dir / f"frame_{int(t * 1000)}.jpg")
         subprocess.run(
             [
-                settings.FFMPEG_PATH, "-ss", str(t), "-i", str(video_path),
-                "-vframes", "1", "-q:v", "5", "-y", frame_path,
+                settings.FFMPEG_PATH,
+                "-ss",
+                str(t),
+                "-protocol_whitelist",
+                "file,pipe",
+                "-format_whitelist",
+                "mov,mp4,m4a,3gp,3g2,mj2,avi,matroska,webm,flv,asf",
+                "-i",
+                str(video_path),
+                "-vframes",
+                "1",
+                "-q:v",
+                "5",
+                "-y",
+                frame_path,
             ],
             capture_output=True,
+            timeout=120,
         )
 
         if os.path.exists(frame_path):
@@ -100,7 +128,9 @@ def _compute_motion_scores(video_path: str, sample_rate: float = 2.0) -> list[di
             if prev_data is not None:
                 min_len = min(len(prev_data), len(curr_data))
                 if min_len > 0:
-                    total_diff = sum(abs(a - b) for a, b in zip(prev_data[:min_len], curr_data[:min_len]))
+                    total_diff = sum(
+                        abs(a - b) for a, b in zip(prev_data[:min_len], curr_data[:min_len])
+                    )
                     motion = total_diff / (min_len * 255.0)
                 else:
                     motion = 0.0
@@ -113,6 +143,7 @@ def _compute_motion_scores(video_path: str, sample_rate: float = 2.0) -> list[di
         t += 1.0 / sample_rate
 
     import shutil
+
     shutil.rmtree(tmp_dir, ignore_errors=True)
 
     return scores
@@ -122,6 +153,7 @@ def _score_and_select_highlights(
     volume_segments: list[dict],
     motion_scores: list[dict],
     total_duration: float,
+    threshold: float,
 ) -> list[dict]:
     combined = {}
     for vs in volume_segments:
@@ -147,7 +179,7 @@ def _score_and_select_highlights(
 
     for t in sorted_times:
         score = combined[t]["score"]
-        if score >= settings.HIGHLIGHT_THRESHOLD:
+        if score >= threshold:
             if current_region is None:
                 current_region = {"start": t, "end": t, "max_score": score}
             else:
@@ -155,38 +187,42 @@ def _score_and_select_highlights(
                     current_region["end"] = t
                     current_region["max_score"] = max(current_region["max_score"], score)
                 else:
-                    _finalize_region(current_region, highlighted_regions)
+                    _finalize_region(current_region, highlighted_regions, total_duration)
                     current_region = {"start": t, "end": t, "max_score": score}
         else:
             if current_region is not None:
-                _finalize_region(current_region, highlighted_regions)
+                _finalize_region(current_region, highlighted_regions, total_duration)
                 current_region = None
 
     if current_region is not None:
-        _finalize_region(current_region, highlighted_regions)
+        _finalize_region(current_region, highlighted_regions, total_duration)
 
     highlighted_regions.sort(key=lambda r: r["score"], reverse=True)
 
     results = []
     for region in highlighted_regions[:10]:
-        results.append({
-            "start": round(region["start"], 2),
-            "end": round(region["end"], 2),
-            "score": round(region["score"], 3),
-            "label": _score_label(region["score"]),
-        })
+        results.append(
+            {
+                "start": round(region["start"], 2),
+                "end": round(region["end"], 2),
+                "score": round(region["score"], 3),
+                "label": _score_label(region["score"]),
+            }
+        )
 
     return results
 
 
-def _finalize_region(region: dict, regions: list):
+def _finalize_region(region: dict, regions: list, total_duration: float):
     region["end"] += 0.5
     dur = region["end"] - region["start"]
     if dur < settings.HIGHLIGHT_MIN_DURATION:
         region["end"] = region["start"] + settings.HIGHLIGHT_MIN_DURATION
     if dur > settings.HIGHLIGHT_MAX_DURATION:
         region["end"] = region["start"] + settings.HIGHLIGHT_MAX_DURATION
-    regions.append(region)
+    end = min(region["end"], total_duration)
+    if end > region["start"]:
+        regions.append({"start": region["start"], "end": end, "score": region["max_score"]})
 
 
 def _score_label(score: float) -> str:

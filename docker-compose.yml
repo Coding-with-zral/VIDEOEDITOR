@@ -4,11 +4,12 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
-      - ./uploads:/app/uploads
-      - ./outputs:/app/outputs
+      - ./uploads:/app/app/uploads
+      - ./outputs:/app/app/outputs
     environment:
+      - VIDEO_EDITOR_TOKEN=${VIDEO_EDITOR_TOKEN:-}
       - WHISPER_MODEL_SIZE=base
       - FFMPEG_PATH=ffmpeg
       - FFPROBE_PATH=ffprobe
